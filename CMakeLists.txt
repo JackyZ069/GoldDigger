@@ -1,81 +1,66 @@
-cmake_minimum_required(VERSION 3.16)
+# ------------------------------------------------------------
+# GoldDigger V2 — Qt6 + QML + SQLite
+# 构建：Qt Creator 打开本文件 -> Configure -> Build
+#       或命令行：cmake -S . -B build -DCMAKE_PREFIX_PATH=<Qt6_DIR>
+# ------------------------------------------------------------
+cmake_minimum_required(VERSION 3.21)
 
-project(GoldDigger VERSION 0.1 LANGUAGES CXX)
+project(GoldDigger VERSION 0.2.0 LANGUAGES CXX)
 
-set(CMAKE_AUTOUIC ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC OFF)   # QML 不用 .ui 文件
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
-find_package(Qt6 REQUIRED COMPONENTS Core Sql)
-find_package(Qt6 REQUIRED COMPONENTS Network)
-find_package(Qt6 REQUIRED COMPONENTS Quick Charts Widgets)
-
-set(PROJECT_SOURCES
-        main.cpp
-        mainwindow.cpp
-        mainwindow.h
-        mainwindow.ui
+# 单一依赖：Qt6 必选模块；SQL 驱动内置 SQLite，SQLite 直接用
+find_package(Qt6 REQUIRED
+    COMPONENTS Core Quick Sql Network Charts
 )
 
-if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_executable(GoldDigger
-        MANUAL_FINALIZATION
-        ${PROJECT_SOURCES}
-        stockinfogetterbase.h stockinfogetterbase.cpp
-        mysqlstoragebase.h mysqlstoragebase.cpp
-        work_thread_base.h work_thread_base.cpp
+qt_add_executable(GoldDigger
+    MANUAL_FINALIZATION
+    src/main.cpp
+    src/app/StockController.h           src/app/StockController.cpp
+    src/services/StockWorker.h           src/services/StockWorker.cpp
+    src/services/ParseWorker.h           src/services/ParseWorker.cpp
+    src/services/DbWorker.h              src/services/DbWorker.cpp
+    src/domain/StockQuote.h
+    src/domain/Schema.h
+)
 
+qt_add_qml_module(GoldDigger
+    URI GoldDigger
+    VERSION ${PROJECT_VERSION}
+    QML_FILES
+        resources/qml/Main.qml
+)
 
-    )
-# Define target properties for Android with Qt 6 as:
-#    set_property(TARGET GoldDigger APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
-#                 ${CMAKE_CURRENT_SOURCE_DIR}/android)
-# For more information, see https://doc.qt.io/qt-6/qt-add-executable.html#target-creation
-else()
-    if(ANDROID)
-        add_library(GoldDigger SHARED
-            ${PROJECT_SOURCES}
-        )
-# Define properties for Android with Qt 5 after find_package() calls as:
-#    set(ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
-    else()
-        add_executable(GoldDigger
-            ${PROJECT_SOURCES}
-        )
-    endif()
-endif()
+target_link_libraries(GoldDigger PRIVATE
+    Qt6::Core
+    Qt6::Quick
+    Qt6::Sql
+    Qt6::Network
+    Qt6::Charts
+)
 
-target_link_libraries(GoldDigger PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
-target_link_libraries(GoldDigger PRIVATE Qt6::Core Qt6::Sql)
-target_link_libraries(GoldDigger PRIVATE Qt6::Network)
-target_link_libraries(GoldDigger PRIVATE Qt6::Charts)
-
-# Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
-# If you are developing for iOS or macOS you should consider setting an
-# explicit, fixed bundle identifier manually though.
-if(${QT_VERSION} VERSION_LESS 6.1.0)
-  set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.GoldDigger)
-endif()
 set_target_properties(GoldDigger PROPERTIES
-    ${BUNDLE_ID_OPTION}
-    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
 
+qt_finalize_executable(GoldDigger)
+
+# ---- 可选：安装 / 打包时把 QML 和依赖一起带上 ----
 include(GNUInstallDirs)
 install(TARGETS GoldDigger
-    BUNDLE DESTINATION .
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
-
-if(QT_VERSION_MAJOR EQUAL 6)
-    qt_finalize_executable(GoldDigger)
-endif()
+qt_generate_deploy_qml_app_script(
+    TARGET GoldDigger
+    OUTPUT_SCRIPT deploy_script
+    MACOS_BUNDLE_POST_BUILD
+)
+install(SCRIPT ${deploy_script})
